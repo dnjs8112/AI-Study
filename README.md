@@ -10,7 +10,8 @@
 | 의미 모델링 | [RDF · Turtle · OWL · FOL](02-ontology/README.md) |
 | 그래프 질의 | [SPARQL](02-ontology/SPARQL.md) |
 | 데이터 검증과 추론 | [SHACL · TBox · ABox](02-ontology/VALIDATION.md) |
-| Python 실습 | [RDF 변환과 도구](02-ontology/PYTHON.md) |
+| Python 기초·실전 문법 | [Python 학습 노트](06-python/README.md) |
+| Python 응용 실습 | [RDF 변환과 도구](02-ontology/PYTHON.md) |
 | AI 의사결정 | [온톨로지 기반 생성 및 DSS](03-oag-dss/README.md) |
 | 데이터베이스 | [RDB와 지식그래프](04-data/README.md) |
 | 모델 학습 | [LoRA · QLoRA](05-llm/README.md) |
