@@ -1,4 +1,4 @@
-# ECO-EDGE | 초기 기획 및 구현계획서 v0.4
+# ECO-EDGE | 초기 기획 및 구현계획서 v0.5
 
 **주제: 공개 평균중량을 활용한 소형 폐가전 수거 현황 관리 및 센서 데이터 검증**
 
@@ -291,6 +291,29 @@ ECO-EDGE/
 - [한국환경공단 중소형 폐가전 수거함 거점 정보 API](https://www.data.go.kr/data/15156650/openapi.do) — 후속 버전의 거점 검색에 활용한다. 거점 정보에 가상 센서 기록을 연결해 실제 운영 이력으로 표시하지 않는다.
 - [Kaggle E-Waste 데이터셋 검색](https://www.kaggle.com/datasets?search=e-waste) · [이미지 분류 노트북](https://www.kaggle.com/code/mxtuhin/e-waste-classification) — V2 후보 조사용. 국내 대상 품목, 라벨 형식, 이용 조건을 확인한 뒤 학습 자료를 선정한다.
 
+### V2 객체 탐지 학습 자료
+
+**1차 대상은 헤어드라이어, 토스터기, 커피메이커 3종이다.** 먼저 COCO 사전 학습 모델로 앞의 두 품목을 시험하고, Open Images V7에서 세 품목의 위치 라벨이 있는 사진을 선별해 추가 학습한다.
+
+| 데이터셋 | 이미지와 라벨 | YOLO 클래스 확인 |
+|---|---|---|
+| Google Open Images V7 | [공식 다운로드 및 일부 품목만 받는 방법](https://storage.googleapis.com/openimages/web/download_v7.html) · [사진 미리보기](https://storage.googleapis.com/openimages/web/visualizer/index.html) | [Ultralytics Open Images V7 문서](https://docs.ultralytics.com/datasets/detect/open-images-v7/) |
+| COCO 2017 | [공식 이미지 및 주석 다운로드](https://cocodataset.org/#download) | [Ultralytics COCO 문서](https://docs.ultralytics.com/datasets/detect/coco/) |
+
+| 관리 품목 | Open Images V7 | COCO 80종 | 적용 시 확인할 점 |
+|---|---|---|---|
+| 헤어드라이어 | Hair dryer (231) | hair drier (78) | 두 데이터셋의 영문 표기가 다름 |
+| 토스터기 | Toaster (537) | toaster (70) | 사전 학습 모델로 탐지 시험 |
+| 커피메이커 | Coffeemaker (123) | 없음 | 가정용으로 확인한 경우에만 가정용 평균중량 적용 |
+| 전기주전자 | Kettle (289) | 없음 | 일반 주전자와 구분 후 추가 |
+| 전기프라이팬 | Frying pan (211) | 없음 | 전기식 여부를 확인할 수 있는 사진만 선별 |
+
+괄호 속 번호는 위 Ultralytics 설정의 0부터 시작하는 인덱스다. 원본 데이터셋의 식별자와 구분한다. 세 품목만 학습할 때는 헤어드라이어 0, 토스터기 1, 커피메이커 2로 다시 번호를 매겨 라벨 파일과 학습 설정의 순서를 맞춘다.
+
+- [ ] 품목별로 바운딩 박스가 있는 이미지 수와 이용 조건을 확인한다.
+- [ ] 사진에 대상 품목이 여러 개 보이면 각 물품에 위치 라벨이 있는지 검수한다.
+- [ ] 수거함 환경에서 직접 촬영한 사진 일부를 평가용으로 분리하고 가림·오염·조명에 따른 누락과 중복 탐지를 기록한다.
+
 ---
 
-변경 이력: v0.1 초기 수거 관리 기획 → v0.2 현장 및 효율화 설계 보강 → v0.3 데이터 신뢰성 및 장애 대응 중심으로 개발 범위 조정, 공개 선행자료 재확인. → v0.4 공개 평균중량 기반 예상 물량 산출, 시연 CSV 3종 및 원문 자료실 추가. 기존 버전은 Git 커밋 이력에서 확인 가능.
+변경 이력: v0.1 초기 수거 관리 기획 → v0.2 현장 및 효율화 설계 보강 → v0.3 데이터 신뢰성 및 장애 대응 중심으로 개발 범위 조정, 공개 선행자료 재확인. → v0.4 공개 평균중량 기반 예상 물량 산출, 시연 CSV 3종 및 원문 자료실 추가. → v0.5 객체 탐지 학습 자료와 품목별 클래스 대응표 추가. 기존 버전은 Git 커밋 이력에서 확인 가능.
