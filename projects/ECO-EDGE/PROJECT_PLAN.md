@@ -1,4 +1,4 @@
-# ECO-EDGE | 초기 기획 및 구현계획서 v0.5
+# ECO-EDGE | 초기 기획 및 구현계획서 v0.6
 
 **주제: 공개 평균중량을 활용한 소형 폐가전 수거 현황 관리 및 센서 데이터 검증**
 
@@ -133,26 +133,159 @@ flowchart TD
 
 우선 FR-01~05를 완성하고 FR-10을 시연한다. 사진 등록과 그래프는 그다음 순서로 둔다.
 
-### 4.1 화면 구성 및 위젯
+### 4.1 UI/UX 설계 및 사용자 업무 흐름
 
-3번 시안의 좌우 배치를 따른다. 왼쪽에는 선택한 기록의 사진과 품목별 수량, 오른쪽에는 예상 중량·센서 상태·수거 이력을 배치한다. 사진이 없으면 품목 표만으로 검수할 수 있게 한다. 이력에서 행을 선택하면 해당 기록의 상세 정보가 바뀐다.
-
-| 화면 영역 | 위젯 예시 | 기능 |
-|---|---|---|
-| 상단 | QPushButton btnOpen, btnExport | CSV 읽기 / 결과 저장 |
-| 요약 | QLabel lblTotal, lblError, lblReview | 전체·오류·검수 필요 건수 |
-| 중앙 | QTableWidget tblRecords | 기록 ID, 측정값, 실측값, 오차, 상태 |
-| 상세 | QLabel lblDetail, QLineEdit 또는 QDoubleSpinBox | 기록 상세 및 수동 확인 |
-| 선택 기능 | QLabel lblImage, QPushButton btnLoadImage, QComboBox cmbCategory | 이미지 표시 및 수동 분류 |
+**확정 제안:** 하나의 MainWindow에서 상단 파일 처리 버튼과 상태별 필터, 왼쪽 수거 기록 목록, 오른쪽 선택 기록 상세, 하단 안내를 제공한다. 색상·로고·장식보다 기능과 사용성을 먼저 구현한다. 이전 시안의 사진은 선택 기록 상세 영역 안에 배치하며 사진이 없어도 업무를 수행할 수 있다. 사용자 테스트 전 설계안이다.
 
 ```mermaid
 flowchart LR
- A["CSV 선택"] --> B["읽기 및 유효성 검사"]
- B --> C["중량 오차 계산"]
- C --> D["정상 / 검수 필요 / 오류"]
- D --> E["테이블 및 요약 갱신"]
- E --> F["검수 결과 CSV 저장"]
+ A["자료 폴더 선택"] --> B["두 CSV 읽기 및 기준표 연결"]
+ B --> C["검증 / 예상 중량 / 오차 계산"]
+ C --> D["상태별 목록 및 요약"]
+ D --> E["기록 한 번 클릭"]
+ E --> F["중량 3종 / 품목 / 조치 안내"]
+ F --> G["실측 입력 및 재계산 (우선 확장)"]
+ F --> H["결과 CSV 저장"]
+ G --> H
 ```
+
+| 사용자 행동 | 시스템 처리 / 화면 반응 |
+|---|---|
+| 자료 불러오기 | 두 파일을 한 번에 읽고 기준표로 계산, 성공한 경우 전체 화면 갱신 |
+| 전체/정상/검수 필요/센서 오류/검수 대기 클릭 | 선택한 상태의 기록만 표시. 요약 건수는 전체 자료 기준 유지 |
+| 왼쪽 기록 한 번 클릭 | record_id로 해당 상세 데이터 조회. 품목 정보가 없는 건은 추정 불가 |
+| 실측값 입력 및 적용 (우선 확장) | 선택 기록의 실측값을 메모리에서 수정, 오차·상태·목록·요약 재계산 |
+| 결과 CSV 저장 | 전체 분석 기록을 별도 파일로 내보냄. 필터 선택과 무관 |
+| 새로고침 (선택) | 같은 폴더 다시 읽기. 수정 미저장 시 확인 후 실행 |
+
+초기 화면은 '자료를 불러와 주세요'로 표시하고 저장 및 수정 버튼을 비활성화한다. 로딩 취소는 오류가 아니며 기존 화면을 유지한다. 목록이 비면 이전 상세 정보를 지우고 '해당 기록 없음'을 표시한다. 파일 오류는 한 번의 경고창으로 안내하며 기존 정상 자료를 덮어쓰지 않는다. 결과 저장은 상단 하나의 버튼으로 통일하고 상세 영역의 '실측값 적용'과 구분한다. 점검 기록 버튼은 실제 저장 기능 구현 시에만 활성화한다.
+
+### 4.2 Qt Designer Object Inspector 구조
+
+Widget Box의 영문 카테고리를 기준으로 다음 객체를 생성한다. 괄호 안은 ObjectName, 대괄호는 Layout이다. MainWindow는 New Form의 Main Window 템플릿에서 생성하고 centralwidget에 최상위 Vertical Layout을 적용한다. 초기 창 크기 1280×800은 권장값이며 고정 크기가 아니다.
+
+```text
+MainWindow (MainWindow)
+└─ centralwidget [verticalLayoutMain : QVBoxLayout]
+   ├─ QWidget (widHeader) [horizontalLayoutHeader]
+   │  ├─ QLabel (lblTitle)
+   │  ├─ Horizontal Spacer
+   │  └─ QLabel (lblMode)
+   ├─ QWidget (widToolbar) [horizontalLayoutToolbar]
+   │  ├─ QPushButton (btnOpen)
+   │  ├─ QPushButton (btnExport)
+   │  ├─ QPushButton (btnReload) [선택]
+   │  └─ Horizontal Spacer
+   ├─ QWidget (widSummary) [gridLayoutSummary : QGridLayout]
+   │  ├─ QPushButton (btnAll)
+   │  ├─ QPushButton (btnNormal)
+   │  ├─ QPushButton (btnReview)
+   │  ├─ QPushButton (btnError)
+   │  └─ QPushButton (btnPending)
+   ├─ QWidget (widBody) [horizontalLayoutBody : QHBoxLayout]
+   │  ├─ QGroupBox (grpRecords) [verticalLayoutRecords]
+   │  │  ├─ QLineEdit (txtSearch) [선택]
+   │  │  └─ QTableWidget (tblRecords)
+   │  └─ QGroupBox (grpDetail) [verticalLayoutDetail]
+   │     ├─ QLabel (lblRecordID)
+   │     ├─ QLabel (lblBinID)
+   │     ├─ QGroupBox (grpWeights) [gridLayoutWeights]
+   │     │  ├─ QLabel (lblEstimatedTitle), QLabel (lblEstimated)
+   │     │  ├─ QLabel (lblSensorTitle), QLabel (lblSensor)
+   │     │  ├─ QLabel (lblActualTitle), QLabel (lblActual)
+   │     │  └─ QLabel (lblReference)
+   │     ├─ QWidget (widItemArea) [horizontalLayoutItems]
+   │     │  ├─ QGroupBox (grpImage) [verticalLayoutImage] [선택]
+   │     │  │  ├─ QLabel (lblImage)
+   │     │  │  └─ QPushButton (btnLoadImage)
+   │     │  └─ QGroupBox (grpItems) [verticalLayoutItems]
+   │     │     ├─ QTableWidget (tblItems)
+   │     │     └─ QLabel (lblItemTotal)
+   │     ├─ QGroupBox (grpResult) [verticalLayoutResult]
+   │     │  ├─ QLabel (lblStatus)
+   │     │  ├─ QLabel (lblErrorRate)
+   │     │  └─ QLabel (lblGuide)
+   │     └─ QWidget (widActions) [horizontalLayoutActions] [우선 확장]
+   │        ├─ QLabel (lblActualInputTitle)
+   │        ├─ QLineEdit (txtActualInput)
+   │        └─ QPushButton (btnApplyActual)
+   └─ QLabel (lblMessage)
+```
+
+왼쪽과 오른쪽 가로 stretch는 2:3 또는 1:2로 시작한다. 모든 GroupBox 내부에도 Layout을 지정한다. QSplitter는 좌우 폭을 사용자가 조절하도록 하고 싶을 때만 추가한다. 상단 요약은 각 버튼에 '정상\n2건'과 같이 이름과 건수를 함께 표시하면 별도 카드 QLabel 없이 구현할 수 있다.
+
+| Designer Widget Box 카테고리 | 찾아야 할 위젯 | 적용 |
+|---|---|---|
+| Layouts | Vertical Layout, Horizontal Layout, Grid Layout | 전체 세로 구성, 본문 좌우 배치, 요약 및 중량 정렬 |
+| Spacers | Horizontal Spacer, Vertical Spacer | 여백 유지 |
+| Containers | Widget, Group Box | 관련 정보 그룹화 |
+| Buttons | Push Button | 파일 열기/저장, 상태 필터, 적용 |
+| Item Widgets (Item-Based) | Table Widget | 기록 목록, 품목 표 |
+| Input Widgets | Line Edit, Combo Box, Spin Box | 실측 입력 및 검색, 추후 수동 품목/수량 등록 |
+| Display Widgets | Label | 제목, 중량, 상태, 안내, 이미지 |
+
+### 4.3 주요 ObjectName 및 Property Editor 설정
+
+| ObjectName | text / title / 열 | 핵심 속성 |
+|---|---|---|
+| lblTitle | ECO-EDGE | 폐가전 수거 관리 시스템 | font.bold=true |
+| lblMode | 가상 데이터 모드 | 실데이터와 구분 |
+| btnOpen | 자료 불러오기 | minimumHeight=48 |
+| btnExport | 결과 CSV 저장 | minimumHeight=48, enabled=false 초기 |
+| btnAll/btnNormal/btnReview/btnError/btnPending | 전체/정상/검수 필요/센서 오류/검수 대기 | minimumHeight=64, checkable=true 권장; 코드에서 선택 상태 하나만 유지 |
+| grpRecords | ① 수거 기록 목록 | 좌측 영역 |
+| txtSearch | 수거함 번호 또는 기록 번호 검색 | placeholderText (선택) |
+| tblRecords | 기록 번호, 수거함, 상태 | columnCount=3, rowCount=0, selectionBehavior=SelectRows, selectionMode=SingleSelection, editTriggers=NoEditTriggers |
+| grpDetail | ② 선택 기록 상세 | 우측 영역 |
+| lblRecordID/lblBinID | 기록 번호 / 수거함 번호 | 초기 '--' |
+| lblEstimated/lblSensor/lblActual | 예상 / 센서 / 실제 회수 중량 | 초기 '미확인', kg 단위 표기 |
+| lblReference | 평균중량 기준: 2022년 | 출처와 추정 여부 표기, wordWrap=true |
+| tblItems | 품목, 수량(대), 대당 kg, 예상 kg | columnCount=4, rowCount=0, NoEditTriggers |
+| lblItemTotal | 품목 수량 및 예상 합계 | 부분 합계와 전체 추정 구분 |
+| grpImage/lblImage | 수거 물품 사진 / 사진 없음 | alignment=AlignCenter, wordWrap=true; 선택 |
+| lblStatus/lblErrorRate/lblGuide | 상태 / 센서 오차율 / 다음 행동 | wordWrap=true, 상태 문구 항상 표시 |
+| txtActualInput | 실측 중량 입력 (kg) | placeholderText='미입력', 명시적 적용 버튼, 선택 전 disabled |
+| btnApplyActual | 실측값 적용 | minimumHeight=48, 선택 전 disabled |
+| lblMessage | 자료를 불러와 주세요 | wordWrap=true |
+
+테이블 헤더는 코드 또는 Designer의 Edit Items로 지정한다. 헤더 크기 조절과 행 높이(예: 40~44px)는 코드에서 QHeaderView / verticalHeader로 설정한다. 모든 주요 버튼과 라벨에 읽기 쉬운 글자 크기(14~16pt부터 검토), 충분한 대비와 여백, Tab 순서 설정을 적용한다. 글자 확대는 시간이 남으면 추가한다. 사용성 기준은 실제 모니터 배율에서 확인하며 고령 사용자 대상 검증은 추후 진행한다.
+
+### 4.4 사용 기술과 시그널·슬롯
+
+| 기술 | 사용 목적 | 우선순위 |
+|---|---|---|
+| Qt Designer, pyuic, QMainWindow, setupUi(self) | gui.ui → gui.py, main.py 연결 | 필수 |
+| QPushButton.clicked.connect | 열기/필터/저장/실측 적용 연결 | 필수 |
+| QFileDialog.getExistingDirectory / getSaveFileName | 폴더 한 번 선택 및 결과 저장 경로 지정 | 필수 |
+| csv.DictReader / DictWriter | 열 이름 기준 CSV 읽기/쓰기 | 필수 |
+| pathlib.Path | 실행 폴더가 달라도 기준표 및 선택 폴더 경로 연결 | 필수 |
+| list/dict, for, if, sum, float/int, try/except, math.isfinite | ID 및 품목 매칭, 입력 검사, 계산 | 필수 |
+| QTableWidgetItem, setRowCount(), setItem() | 테이블 채우기 | 필수 |
+| itemSelectionChanged(), currentRow(), item().text() | 한 번 클릭으로 record_id 읽고 상세 갱신 | 필수 |
+| QLabel.setText(), QPushButton.setText(), setEnabled() | 상태 및 숫자 갱신 | 필수 |
+| QMessageBox.warning/information/question | 파일 오류·저장 성공·덮어쓰기/재로딩 확인 | 필수 |
+| QLabel.setStyleSheet(), QTableWidgetItem.setForeground(QBrush(QColor(...))) | 상태 글자색 표시; 색만으로 구분하지 않음 | 우선 |
+| QLineEdit + QDoubleValidator 또는 입력 시 숫자 검사 | 실측 입력 및 명시적 적용, 빈 값과 0 구분 | 우선 |
+| QPixmap + scaled(KeepAspectRatio) | 사진 표시 | 선택 |
+| QThread, pyqtSignal, QTimer, OpenCV | 실시간 영상·센서 처리 | 향후 |
+
+**스레드 사용 결정:** V1은 작은 로컬 CSV를 읽고 사칙연산을 하므로 메인 스레드에서 처리한다. 불필요한 QThread·사용자 정의 시그널·eventFilter는 사용하지 않는다. V2/V3에서 카메라/장시간 추론/센서 통신으로 GUI가 멈추는 경우 worker thread에 작업을 맡기고 결과만 signal로 메인 스레드에 전달한다. worker에서 GUI 위젯을 직접 변경하지 않는다. QTimer는 주기적 갱신용이지 장시간 작업을 자동으로 비동기화하는 기능이 아니다.
+
+QMessageBox.warning은 대화상자를 띄우는 기능이고 빨간 오류 글자는 QLabel/QTableWidgetItem의 색상 속성으로 구현한다. 오류 기록을 선택할 때마다 모달 경고창을 띄우지 않고 상태·사유·조치 안내를 지속 표시한다. 파일 읽기 실패나 잘못된 입력 등 즉시 조치가 필요한 경우에만 경고창을 사용한다.
+
+참고: [Qt Designer Layouts](https://doc.qt.io/qt-6/designer-layouts.html), [Qt Table Widget](https://doc.qt.io/qt-6/qtablewidget.html), [QFileDialog](https://doc.qt.io/qt-6/qfiledialog.html), [QMessageBox](https://doc.qt.io/qt-6/qmessagebox.html), [Qt Threading Basics](https://doc.qt.io/qt-6/thread-basics.html), [Python csv](https://docs.python.org/3/library/csv.html). Qt 공식 문서는 Qt6 기준 설명을 참고하며 구현 API 및 import는 PyQt5를 사용한다.
+
+### 4.5 Designer 작업 순서
+
+1. Main Window 생성 → gui.ui 저장 → 기본 실행 확인.
+2. centralwidget에 들어갈 헤더·버튼·요약·본문·하단 그룹을 먼저 배치.
+3. 본문 왼쪽과 오른쪽 GroupBox 생성, 각 내부 위젯 배치 후 각각 Layout 적용.
+4. 헤더/버튼/요약 Layout → 본문 Horizontal Layout → centralwidget Vertical Layout 순서로 적용.
+5. Property Editor에서 위 ObjectName, text/title, minimumSize 등을 지정하고 Tab Order 확인.
+6. Ctrl+R로 Preview하여 창 크기를 바꿔 보고 글자·표가 잘리는지 확인.
+7. `python -m PyQt5.uic.pyuic -x gui.ui -o gui.py`로 변환. 생성된 gui.py를 수정하지 않고 main.py에서 연결.
+8. 자료 불러오기 → 테이블 표시 → 선택 상세 → 예상 중량 → 오류 표시 → 저장 순서로 기능 하나씩 확인.
+
 
 ## 5. 데이터 설계 및 상태 판단
 
@@ -202,6 +335,40 @@ SIM-005,DEMO-C,0,0,ok,SIMULATED
 - 품목 내역이 없는 건은 추정 불가로 표시한다. 일부 기준값이 없으면 누락 품목과 확인된 소계만 보여준다.
 - 결과 CSV에 `estimated_weight_kg`, `reference_year`, `estimate_status`를 별도 저장한다. 적재율은 중량으로 환산하지 않으며 높이 정보가 없으면 미확인으로 둔다.
 
+### 5.2 파일 한 번 불러오기 및 데이터 연결
+
+기준표는 프로그램 내 `data/reference_weights.csv`를 기본 제공하며 `Path(__file__).resolve().parent` 기준으로 읽는다. 사용자에게 별도 선택을 요구하지 않는다. 앱 실행 중 외부 API나 인터넷 연결이 필요 없다.
+
+자료 불러오기 버튼은 `QFileDialog.getExistingDirectory()`로 폴더를 한 번 선택하게 한다. 그 폴더의 `demo_records.csv` 및 `demo_items.csv`를 함께 읽는다. 두 파일의 지정된 이름은 V1 시연 규칙이다. 파일·필수 헤더 누락, 중복 record_id, 기준표 중복 품목, 연결되지 않는 품목 기록은 오류로 안내하고 기존 정상 화면을 유지한다. 개별 행의 센서값 결측·비수치·음수는 기록을 삭제하거나 0으로 바꾸지 않고 검증 상태와 사유를 보여준다. 파일 선택 취소는 아무 처리도 하지 않는다.
+
+```text
+reference_weights.csv → weights[category] = 기준값 및 연도
+demo_items.csv        → items_by_id[record_id] = 해당 품목 행 목록
+demo_records.csv      → records_by_id[record_id] = 해당 센서/실측 기록
+                         ↓ record_id로 품목 조회
+                         ↓ category로 평균중량 조회
+                         → 예상 중량, 오차, 상태, 안내 계산
+                         → 테이블 및 상세 화면 출력
+```
+
+품목명은 기준표와 정확히 대응하도록 한다(예: '커피메이커(가정용)'). 확인되지 않은 품목을 임의로 유사 품목에 매칭하지 않는다. 일부 기준이 없으면 추정 전체값을 확정하지 않고 확인된 소계와 누락 품목을 구분한다. 품목 기록 자체가 없는 경우 예상 중량은 '추정 불가'이며 0kg이 아니다. 필터 및 정렬 뒤에도 행 번호가 아닌 표시된 record_id로 상세 정보를 조회한다.
+
+### 5.3 센서 상태·검수 상태·수거 단계 구분
+
+기존 CSV는 회수 기록 단위이며 실시간 현재 적재량이나 수거 완료 여부를 증명하는 시간 정보는 없다. 따라서 V1 목록은 '수거 기록'으로 표시하며 '현재 적재 중'이라고 단정하지 않는다. 이후 collection_phase(수거 전/회수 완료), sensor_updated_at, collected_at, review_note, review_updated_at 등을 별도 추가할 수 있다. 기존 파일에 없는 시간이나 진행 단계를 임의로 생성하지 않는다.
+
+| 조건 | 주 표시 | 다음 조치 |
+|---|---|---|
+| 센서 상태 failure 또는 측정값 무효 | 센서 오류 | 장치 확인; 추정값이 있어도 오류 유지 |
+| 센서 정상, 실측 없음 | 검수 대기 | 실제 회수 중량 입력 |
+| 센서 정상, 실측값 무효 | 검수 필요 | 실측 기록 확인 |
+| 두 값 유효, 실측 > 0, 오차율 >= 10% | 검수 필요 | 측정/회수 기록 대조 |
+| 실측 0, 센서 0 | 정상(중량 일치) | 오차율 계산 불가 표시 |
+| 실측 0, 센서 > 0 | 검수 필요 | 절대 차이 표시, 비율 계산 불가 |
+| 두 값 유효, 실측 > 0, 오차율 < 10% | 정상(설정 기준 이내) | 별도 조치 없음 |
+
+V1 요약은 위 순서에 따른 단일 주 상태로 집계한다. 센서 장애를 우선 표시하되 실측값 미입력 등 다른 사유도 상세 안내에 보존한다. '정상'은 해당 기록의 검증 기준 이내라는 뜻이지 장치의 영구 정상 작동 또는 수거 불필요를 뜻하지 않는다. 추정값과 실측값 차이는 센서 오차율과 별개이다. 저장 결과에는 센서 원본 상태, 검수 상태, 사유, 예상중량 상태 및 데이터 출처를 유지한다.
+
 ## 6. 구현 전략 및 파일 구조
 
 기존 PyQt5 수업 예제의 Qt Designer → pyuic → Ui_MainWindow → setupUi(self) 구조를 사용한다. main.py에서 시그널·슬롯과 Python 리스트·반복문·조건문·csv 표준 라이브러리를 활용한다.
@@ -222,7 +389,11 @@ ECO-EDGE/
 
 | 함수 후보 | 기능 |
 |---|---|
-| loadCsv() | 파일 선택, 헤더·행 읽기 |
+| loadCsv() | 폴더 선택, 두 입력 CSV와 내장 기준표 확인 및 읽기 |
+| buildIndexes() | record_id 및 category 기반 딕셔너리 생성 |
+| applyFilter() | 선택한 상태와 검색 조건에 맞는 기록 표시 |
+| showDetail() | 선택 행의 record_id로 상세 정보 갱신 |
+| applyActual() | 실측값 검증 후 메모리 수정 및 전체 재계산 (우선) |
 | validateRecord() | 결측, 숫자 범위, 센서 상태 검사 |
 | estimateWeight() | 품목별 수량과 기준표로 예상 중량 계산 |
 | calculateError() | 중량 차이 및 오차율 계산 |
@@ -235,8 +406,10 @@ ECO-EDGE/
 ### 12월 30일 — 최소 동작
 
 - [ ] Qt Designer 기본 화면 및 실행
-- [ ] 제공된 CSV 파일 선택 및 목록 읽기
-- [ ] 테이블 출력
+- [ ] 내장 기준표 및 입력 폴더의 CSV 2종 한 번에 읽기
+- [ ] record_id / category 연결 및 예상 중량 계산
+- [ ] 기록 테이블 및 상태별 요약/필터 출력
+- [ ] 한 번 클릭하여 상세 표시, 품목 없는 경우 초기화
 - [ ] 정상/오류/검수 대기 및 오차 계산
 
 ### 12월 31일 — 결과 저장 및 검증
@@ -245,6 +418,8 @@ ECO-EDGE/
 - [ ] SIM-003 예상 7.83 kg 및 센서 오류 유지 확인
 - [ ] 결측, 비수치, 0kg, 파일 취소 및 잘못된 헤더 테스트
 - [ ] 시간 여유 시 이미지 등록·수동 검수·적재 상태 표시
+- [ ] 필터 상태와 저장 결과의 일치 여부, 파일 취소·누락 시 기존 화면 유지 확인
+- [ ] 최소 기능 완료 후 실측값 입력 및 재계산 (여유 시)
 - [ ] UI 정리, 실행 방법 작성 및 시연 녹화
 
 ## 8. 후속 확장 및 검증 계획
@@ -316,4 +491,4 @@ ECO-EDGE/
 
 ---
 
-변경 이력: v0.1 초기 수거 관리 기획 → v0.2 현장 및 효율화 설계 보강 → v0.3 데이터 신뢰성 및 장애 대응 중심으로 개발 범위 조정, 공개 선행자료 재확인. → v0.4 공개 평균중량 기반 예상 물량 산출, 시연 CSV 3종 및 원문 자료실 추가. → v0.5 객체 탐지 학습 자료와 품목별 클래스 대응표 추가. 기존 버전은 Git 커밋 이력에서 확인 가능.
+변경 이력: v0.1 초기 수거 관리 기획 → v0.2 현장 및 효율화 설계 보강 → v0.3 데이터 신뢰성 및 장애 대응 중심으로 개발 범위 조정, 공개 선행자료 재확인. → v0.4 공개 평균중량 기반 예상 물량 산출, 시연 CSV 3종 및 원문 자료실 추가. → v0.5 객체 탐지 학습 자료와 품목별 클래스 대응표 추가. → v0.6 메인윈도우 UI/UX·위젯·ObjectName·속성·기술 매핑, 파일 연결, 상태 분리 및 장애 대응 보강. 기존 버전은 Git 커밋 이력에서 확인 가능.
