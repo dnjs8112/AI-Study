@@ -1,6 +1,0 @@
-record_id,bin_id,sensor_weight_kg,actual_weight_kg,sensor_state,source
-SIM-001,DEMO-A,10,10,ok,SIMULATED
-SIM-002,DEMO-A,12,15,ok,SIMULATED
-SIM-003,DEMO-B,,8,failure,SIMULATED
-SIM-004,DEMO-C,9,,ok,SIMULATED
-SIM-005,DEMO-C,0,0,ok,SIMULATED
